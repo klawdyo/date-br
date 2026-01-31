@@ -1,9 +1,58 @@
-import { describe, it, expect } from 'vitest';
-import { formatDateBr } from '../src/index';
+import { describe, expect, test } from "vitest";
+import { DateBR } from "../src/index";
 
-describe('formatDateBr', () => {
-  it('formats date to pt-BR', () => {
-    const d = new Date('2020-01-02T00:00:00Z');
-    expect(formatDateBr(d)).toBe(d.toLocaleDateString('pt-BR'));
+
+describe('DateBR', () => {
+  describe('parse', () => {
+    const tests = [
+      { input: '01 de janeiro de 2026', expected: '2026-01-01T00:00:00Z-03:00' },
+      { input: '01 de janeiro de 2026 22:00', expected: '2026-01-01T22:00:00Z-03:00' },
+      { input: '01 de janeiro de 2026 às 22:00', expected: '2026-01-01T22:00:00Z-03:00' },
+      { input: '01 de janeiro de 2026 às 22h', expected: '2026-01-01T22:00:00Z-03:00' },
+      { input: '01 de janeiro de 2026 22h', expected: '2026-01-01T22:00:00Z-03:00' },
+      { input: '01 de janeiro de 2026 22h30', expected: '2026-01-01T22:30:00Z-03:00' },
+      { input: '01 de janeiro de 2026 22:00:00', expected: '2026-01-01T22:00:00Z-03:00' },
+      { input: '01/01/2026', expected: '2026-01-01T00:00:00Z-03:00' },
+      { input: '01/01/26', expected: '2026-01-01T00:00:00Z-03:00' },
+      { input: '01/01/2026 22:00', expected: '2026-01-01T22:00:00Z-03:00' },
+      { input: '01/01/26 22:00', expected: '2026-01-01T22:00:00Z-03:00' },
+      { input: '01/01/2026 22h', expected: '2026-01-01T22:00:00Z-03:00' },
+      { input: '01/01/26 22h', expected: '2026-01-01T22:00:00Z-03:00' },
+      { input: '01/01/2026 22h30', expected: '2026-01-01T22:30:00Z-03:00' },
+      { input: '01/01/26 22h30', expected: '2026-01-01T22:30:00Z-03:00' },
+      { input: '1/jan/2026', expected: '2026-01-01T00:00:00Z-03:00' },
+      { input: '01/jan/26', expected: '2026-01-01T00:00:00Z-03:00' },
+      { input: '1 jan 2026', expected: '2026-01-01T00:00:00Z-03:00' },
+      { input: '01 jan 26', expected: '2026-01-01T00:00:00Z-03:00' },
+      { input: '1-jan-2026', expected: '2026-01-01T00:00:00Z-03:00' },
+      { input: '01-jan-26', expected: '2026-01-01T00:00:00Z-03:00' },
+      { input: '23/fev/25 15h45:30', expected: '2025-02-23T15:45:30Z-03:00' },
+    ];
+
+
+    test.each(tests)(`deve converter "%s" corretamente`, ({ input, expected }) => {
+      const date = new DateBR(input);
+      expect(date.toString()).toBe(expected);
+    });
+
   });
+
+  describe('normalizeMonth', () => {
+    test('normalizeMonth', () => {
+      expect(DateBR.normalizeMonth('2')).toBe('02')
+      expect(DateBR.normalizeMonth('jan')).toBe('01')
+      expect(DateBR.normalizeMonth('janeiro')).toBe('01')
+      expect(DateBR.normalizeMonth('JAN')).toBe('01')
+      expect(DateBR.normalizeMonth('JANEIRO')).toBe('01')
+    })
+  })
+
+  describe('normalizeYear', () => {
+    test('normalizeYear', () => {
+      expect(DateBR.normalizeYear('2026')).toBe('2026')
+      expect(DateBR.normalizeYear('26')).toBe('2026')
+      expect(DateBR.normalizeYear('82')).toBe('1982')
+      expect(DateBR.normalizeYear('1986')).toBe('1986')
+    })
+  })
 });
