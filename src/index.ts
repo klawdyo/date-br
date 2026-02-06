@@ -29,7 +29,7 @@ export class DateBR {
     const minute = DateBR.normalize(groups.minute ?? '0');
     const second = DateBR.normalize(groups.second ?? '0');
 
-    return { day, month, year, hour, minute, second, timezone: this.timezone}
+    return { day, month, year, hour, minute, second, timezone: this.timezone }
   }
 
   /**
@@ -103,7 +103,7 @@ export class DateBR {
    */
   private stringDate(year: string, month: string, day: string, hour: string = '0', minute: string = '0', second: string = '0'): string {
     const timezone = `Z${this.timezone || ''}`;
-    return `${year}-${month}-${day}T${hour}:${minute}:${second}${timezone}`;
+    return `${year}-${month}-${day} ${hour}:${minute}:${second}${timezone}`;
   }
 
 }
