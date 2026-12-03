@@ -31,7 +31,7 @@ export class InvalidDateException extends DateBRError {
 }
 
 /**
- * Lançada quando o fuso horário não está no formato ±HH:MM.
+ * Lançada quando o fuso não existe na base IANA (ex.: 'America/Brasilia').
  */
 export class InvalidTimezoneException extends DateBRError {
   /**

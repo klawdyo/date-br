@@ -24,9 +24,14 @@ export class DateBR {
     /^(?<day>\d{1,2})(?:\s+de\s+|[/\-\s])(?<month>\d{1,2}|[a-zçãõáéíóúâêô]{3,}\.?)(?:\s+de\s+|[/\-\s])(?<year>\d{4}|\d{2})(?:(?:\s*,\s*|\s+[àa]s\s+|\s+)(?<hour>\d{1,2})(?:[:h](?<minute>\d{2})(?:[:m](?<second>\d{2})s?)?|h)?)?$/i;
 
   /**
-   * Formato aceito para o fuso: sinal, horas e minutos (ex.: -03:00)
+   * Lê o offset no texto que o Intl devolve (ex.: 'GMT-03:00', 'GMT+05:30' ou 'GMT' para zero)
    */
-  private static readonly TIMEZONE_REGEX: RegExp = /^(?<sign>[+-])(?<hours>\d{2}):(?<minutes>\d{2})$/;
+  private static readonly OFFSET_REGEX: RegExp = /^GMT(?:(?<sign>[+-])(?<hours>\d{2}):(?<minutes>\d{2}))?$/;
+
+  /**
+   * Cache de formatadores por fuso, porque criar um Intl.DateTimeFormat é lento
+   */
+  private static readonly formatters: Map<string, Intl.DateTimeFormat> = new Map();
 
   /**
    * Nomes completos dos meses, sem acento, na ordem do calendário
@@ -42,7 +47,8 @@ export class DateBR {
   private readonly _value: Date;
 
   /**
-   * Diferença do fuso de entrada para UTC, em minutos (ex.: -180 para -03:00)
+   * Diferença do fuso de entrada para UTC no instante guardado, em minutos
+   * (ex.: -180 para -03:00, ou -120 durante o antigo horário de verão)
    */
   private readonly _offset: number;
 
@@ -50,27 +56,30 @@ export class DateBR {
    * Cria o value-object a partir de uma string no padrão brasileiro ou de um `Date`.
    *
    * @param input Data em texto (ex.: '01/01/2026 22:00') ou um `Date`
-   * @param inputTimezone Fuso em que a data informada está escrita. Padrão: '-03:00'.
+   * @param inputTimezone Fuso IANA em que a data informada está escrita.
+   * Padrão: 'America/Sao_Paulo' (horário de Brasília).
    * Não converte nada: só diz como interpretar o texto e como exibir as partes.
-   * @throws InvalidDateException quando a data é inválida
-   * @throws InvalidTimezoneException quando o fuso não está no formato ±HH:MM
+   * @throws InvalidDateException quando a data é inválida ou não existe no fuso
+   * @throws InvalidTimezoneException quando o fuso não existe na base IANA
    */
-  constructor(input: string | Date, readonly inputTimezone: string = '-03:00') {
-    // Converte o fuso em minutos, validando o formato
-    this._offset = DateBR.parseTimezone(inputTimezone);
+  constructor(input: string | Date, readonly inputTimezone: string = 'America/Sao_Paulo') {
+    // Valida o fuso logo no início (lança erro se não existir)
+    DateBR.formatter(inputTimezone);
 
-    // Se recebeu um Date, só valida e guarda uma cópia
+    // Se recebeu um Date, valida e guarda uma cópia; se recebeu texto, faz o parse
     if (input instanceof Date) {
       // Um Date inválido tem getTime() igual a NaN
       if (Number.isNaN(input.getTime())) throw new InvalidDateException();
 
       // Guarda uma cópia para que alterações externas não afetem o objeto
       this._value = new Date(input.getTime());
-      return;
+    } else {
+      // Interpreta o texto no fuso informado
+      this._value = this.parse(input);
     }
 
-    // Se recebeu texto, faz o parse
-    this._value = this.parse(input);
+    // Guarda o offset do fuso no instante final, usado pelos getters
+    this._offset = DateBR.offsetAt(this._value.getTime(), inputTimezone);
   }
 
   //
@@ -171,8 +180,13 @@ export class DateBR {
     const month = DateBR.normalize(this.month);
     const day = DateBR.normalize(this.day);
 
-    // Junta data, hora e fuso no padrão ISO
-    return `${year}-${month}-${day}T${this.time}${this.inputTimezone}`;
+    // Converte o offset em minutos para o formato ±HH:MM
+    const sign = this._offset < 0 ? '-' : '+';
+    const abs = Math.abs(this._offset);
+    const offset = `${sign}${DateBR.normalize(Math.floor(abs / 60))}:${DateBR.normalize(abs % 60)}`;
+
+    // Junta data, hora e offset no padrão ISO
+    return `${year}-${month}-${day}T${this.time}${offset}`;
   }
 
   /**
@@ -301,8 +315,8 @@ export class DateBR {
     date.setUTCFullYear(year, month - 1, day);
     date.setUTCHours(hour, minute, second, 0);
 
-    // Remove o deslocamento do fuso para chegar ao instante real
-    return new Date(date.getTime() - this._offset * 60_000);
+    // Converte a hora local (escrita no fuso) para o instante real
+    return new Date(DateBR.toInstant(date.getTime(), this.inputTimezone));
   }
 
   /**
@@ -318,28 +332,79 @@ export class DateBR {
   }
 
   /**
-   * Converte o fuso ±HH:MM em minutos
+   * Converte uma hora local (em milissegundos, como se fosse UTC) para o instante real no fuso.
    *
-   * @throws InvalidTimezoneException quando o formato é inválido
+   * Por causa do horário de verão, uma mesma hora local pode existir duas vezes
+   * (quando o relógio volta) ou não existir (quando o relógio adianta).
+   * Na hora repetida, usa a primeira ocorrência. Na hora inexistente, lança erro.
+   *
+   * @throws InvalidDateException quando a hora não existe naquele fuso
    */
-  private static parseTimezone(timezone: string): number {
-    // Aplica a expressão do fuso
-    const match = DateBR.TIMEZONE_REGEX.exec(timezone);
+  private static toInstant(local: number, timezone: string): number {
+    // Um dia em milissegundos, usado para olhar o offset antes e depois da data
+    const day = 86_400_000;
 
-    // Se não casou, o formato é inválido
-    if (!match?.groups) throw new InvalidTimezoneException();
+    // Offsets possíveis: o de um dia antes e o de um dia depois (cobrem uma mudança de horário)
+    const offsets = new Set([DateBR.offsetAt(local - day, timezone), DateBR.offsetAt(local + day, timezone)]);
 
-    // Converte horas e minutos para número
-    const hours = Number(match.groups.hours);
-    const minutes = Number(match.groups.minutes);
+    // Para cada offset, calcula o instante e confere se o fuso usa mesmo esse offset nele
+    const candidates = [...offsets]
+      .map((offset) => ({ offset, instant: local - offset * 60_000 }))
+      .filter(({ offset, instant }) => DateBR.offsetAt(instant, timezone) === offset)
+      .map(({ instant }) => instant);
 
-    // Fusos reais vão de -12:00 a +14:00
-    if (hours > 14 || minutes > 59) throw new InvalidTimezoneException();
+    // Nenhum candidato válido: a hora não existe (pulada pelo horário de verão)
+    if (candidates.length === 0) throw new InvalidDateException();
+
+    // Usa o menor instante, que é a primeira ocorrência da hora
+    return Math.min(...candidates);
+  }
+
+  /**
+   * Offset do fuso em um instante, em minutos (ex.: -180 para -03:00)
+   */
+  private static offsetAt(instant: number, timezone: string): number {
+    // Pede ao Intl só a parte do nome do fuso, que vem como 'GMT-03:00'
+    const part = DateBR.formatter(timezone)
+      .formatToParts(new Date(instant))
+      .find((item) => item.type === 'timeZoneName');
+
+    // Extrai sinal, horas e minutos do texto
+    const groups = DateBR.OFFSET_REGEX.exec(part?.value ?? '')?.groups;
+
+    // Sem grupos ('GMT' puro) o offset é zero
+    if (!groups?.sign) return 0;
 
     // Calcula o total em minutos
-    const total = hours * 60 + minutes;
+    const total = Number(groups.hours) * 60 + Number(groups.minutes);
 
     // Aplica o sinal
-    return match.groups.sign === '-' ? -total : total;
+    return groups.sign === '-' ? -total : total;
+  }
+
+  /**
+   * Devolve (do cache ou criando) o formatador do Intl para o fuso
+   *
+   * @throws InvalidTimezoneException quando o fuso não existe na base IANA
+   */
+  private static formatter(timezone: string): Intl.DateTimeFormat {
+    // Procura no cache primeiro
+    const cached = DateBR.formatters.get(timezone);
+    if (cached) return cached;
+
+    // O Intl também aceita offsets fixos (ex.: '-03:00'), mas aqui só valem nomes IANA
+    if (/^[+-]/.test(timezone)) throw new InvalidTimezoneException();
+
+    // Cria o formatador; o Intl lança RangeError se o fuso não existir
+    let formatter: Intl.DateTimeFormat;
+    try {
+      formatter = new Intl.DateTimeFormat('en-US', { timeZone: timezone, timeZoneName: 'longOffset' });
+    } catch {
+      throw new InvalidTimezoneException();
+    }
+
+    // Guarda no cache e devolve
+    DateBR.formatters.set(timezone, formatter);
+    return formatter;
   }
 }

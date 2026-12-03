@@ -13,7 +13,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - `toString()` agora devolve uma ISO válida, `'2026-01-01T22:00:00-03:00'`. Antes devolvia `'2026-01-01T22:00:00Z-03:00'`, que não é uma data válida.
 - As partes da data agora são números.
 - O construtor lança exceção quando a data é inválida, em vez de `parse()` devolver `null`.
-- O segundo parâmetro do construtor foi renomeado para `inputTimezone` e agora é validado (formato `±HH:MM`).
+- O segundo parâmetro do construtor foi renomeado para `inputTimezone` e agora aceita somente nomes de fuso IANA, com padrão `'America/Sao_Paulo'` (horário de Brasília), em vez de offset fixo `±HH:MM` com padrão `'-03:00'`. Offsets como `'-03:00'` e `'+00:00'` lançam `InvalidTimezoneException`.
 - O pacote agora é `"type": "module"`. As saídas são `dist/index.mjs` (ESM) e `dist/index.cjs` (CommonJS).
 
 ### Adicionado
@@ -23,6 +23,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Exceções `DateBRError`, `InvalidDateException` e `InvalidTimezoneException`.
 - Meses sem acento e com ponto no final (`'marco'`, `'jan.'`).
 - Prefixo `as` sem acento antes da hora.
+- Suporte ao histórico de horário de verão via `Intl`: o offset é calculado para a data, usando a base IANA do runtime, sem dependência nova. Hora que não existiu lança `InvalidDateException` e hora repetida usa a primeira ocorrência.
 
 ### Corrigido
 
@@ -31,6 +32,7 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - O calendário não era validado: datas como 32/13, 31/02 e 29/02 em ano comum eram aceitas.
 - Hora, minuto e segundo não tinham limite.
 - O mês era reconhecido por prefixo: `'marcos'` virava março.
+- Datas com horário de verão (antes de 2019) usavam `-03:00` fixo: `'15/01/2018 22:00'` agora vira `'2018-01-15T22:00:00-02:00'`.
 
 ### Interno
 

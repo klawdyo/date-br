@@ -74,7 +74,7 @@ A hora vem depois da data, separada por espaço, por vírgula ou pela palavra `�
 | Com `as` | `1 de janeiro de 2026 as 22h` | `22:00:00` |
 | Com vírgula | `1 de janeiro de 2026, 22h` | `22:00:00` |
 
-Sem hora, a data fica à meia-noite (`00:00:00`) no fuso de entrada.
+Sem hora, a data fica à meia-noite (`00:00:00`) no fuso de entrada (padrão `America/Sao_Paulo`).
 
 ### Ano com 2 dígitos
 
@@ -86,29 +86,89 @@ Anos com 2 dígitos são completados assim: até 50 vira 20xx, acima de 50 vira 
 
 ## Fuso de entrada
 
-O segundo parâmetro, `inputTimezone`, é o fuso em que o texto foi escrito. O padrão é `'-03:00'` e o formato é `±HH:MM`.
+O segundo parâmetro, `inputTimezone`, é o fuso em que o texto foi escrito. Ele aceita somente nomes de fuso IANA, como `'America/Sao_Paulo'`, `'America/Manaus'` ou `'UTC'`. O padrão é `'America/Sao_Paulo'`, que é o horário de Brasília. Não existe `'America/Brasilia'` na base IANA: o horário de Brasília é representado por `America/Sao_Paulo`.
 
 Ele não converte a data para outro fuso na saída. Ele diz como interpretar o texto. Por isso o mesmo texto com fusos diferentes gera instantes diferentes:
 
 ```ts
-const br = new DateBR('01/01/2026 22:00');
-br.value.toISOString(); // '2026-01-02T01:00:00.000Z'
-br.iso;                 // '2026-01-01T22:00:00-03:00'
+const sp = new DateBR('01/01/2026 22:00');
+sp.value.toISOString(); // '2026-01-02T01:00:00.000Z'
+sp.iso;                 // '2026-01-01T22:00:00-03:00'
 
-const utc = new DateBR('01/01/2026 22:00', '+00:00');
+const manaus = new DateBR('01/01/2026 22:00', 'America/Manaus');
+manaus.value.toISOString(); // '2026-01-02T02:00:00.000Z' (1 hora depois de São Paulo)
+manaus.iso;                 // '2026-01-01T22:00:00-04:00'
+
+const utc = new DateBR('01/01/2026 22:00', 'UTC');
 utc.value.toISOString(); // '2026-01-01T22:00:00.000Z'
 utc.iso;                 // '2026-01-01T22:00:00+00:00'
+```
+
+`iso` e `toString()` mostram o offset real daquele instante, não o nome do fuso. A propriedade `inputTimezone` guarda o nome como foi informado.
+
+Apelidos da base IANA também funcionam. `'Brazil/East'`, por exemplo, é o mesmo que `'America/Sao_Paulo'`:
+
+```ts
+const date = new DateBR('01/01/2026 22:00', 'Brazil/East');
+date.iso;           // '2026-01-01T22:00:00-03:00'
+date.inputTimezone; // 'Brazil/East'
 ```
 
 Para um `Date`, o instante já está definido. O fuso só afeta como as partes são exibidas pelos getters:
 
 ```ts
-const date = new DateBR(new Date('2026-01-02T01:00:00Z'), '+00:00');
+const date = new DateBR(new Date('2026-01-02T01:00:00Z'), 'UTC');
 
 date.date; // '02/01/2026'
 date.time; // '01:00:00'
 date.iso;  // '2026-01-02T01:00:00+00:00'
 ```
+
+### Horário de verão
+
+O offset é calculado para a data informada, seguindo o histórico do fuso. São Paulo teve horário de verão até 2019, então uma data de janeiro de 2018 usa `-02:00` e uma de julho do mesmo ano usa `-03:00`:
+
+```ts
+const verao = new DateBR('15/01/2018 22:00');
+verao.iso;                 // '2018-01-15T22:00:00-02:00'
+verao.value.toISOString(); // '2018-01-16T00:00:00.000Z'
+
+new DateBR('15/07/2018 22:00').iso; // '2018-07-15T22:00:00-03:00'
+```
+
+Nas mudanças de horário há dois casos especiais:
+
+- **Hora que não existiu.** Quando o relógio foi adiantado, algumas horas foram puladas. Em 04/11/2018 o relógio de São Paulo passou de 00:00 direto para 01:00, então `new DateBR('04/11/2018 00:30')` lança `InvalidDateException`.
+- **Hora repetida.** Quando o relógio foi atrasado, algumas horas aconteceram duas vezes. Em 17/02/2019 o relógio voltou de 00:00 para 23:00 do dia 16, então `'16/02/2019 23:30'` existiu duas vezes. Nesse caso vale a primeira ocorrência, ainda no horário de verão: `iso` é `'2019-02-16T23:30:00-02:00'`.
+
+### Quais fusos estão disponíveis
+
+A base de fusos IANA (tzdata) vem do próprio runtime: o Node usa a do ICU e os navegadores têm a própria cópia. Não há dependência extra, e a base é atualizada junto com o runtime. O fuso é validado com `Intl.DateTimeFormat`.
+
+Para listar todos os fusos aceitos:
+
+```ts
+Intl.supportedValuesOf('timeZone');
+// ['Africa/Abidjan', 'Africa/Accra', ..., 'America/Sao_Paulo', ...]
+```
+
+Para filtrar, por exemplo, só os fusos das Américas:
+
+```ts
+Intl.supportedValuesOf('timeZone').filter((zone) => zone.startsWith('America/'));
+// ['America/Adak', 'America/Anchorage', 'America/Anguilla', ...]
+```
+
+`Intl.supportedValuesOf` requer Node 18+ ou um navegador moderno.
+
+Fusos do Brasil e o offset atual de cada um:
+
+| Offset | Fusos |
+| --- | --- |
+| `-02:00` | `America/Noronha` |
+| `-03:00` | `America/Sao_Paulo`, `America/Bahia`, `America/Fortaleza`, `America/Recife`, `America/Belem`, `America/Maceio`, `America/Araguaina`, `America/Santarem` |
+| `-04:00` | `America/Manaus`, `America/Cuiaba`, `America/Campo_Grande`, `America/Porto_Velho`, `America/Boa_Vista` |
+| `-05:00` | `America/Rio_Branco`, `America/Eirunepe` |
 
 ## Imutabilidade
 
@@ -140,9 +200,10 @@ O construtor valida a entrada e lança exceção quando algo está errado.
 - o dia não existe naquele mês (`'31/02/2026'`, `'31/04/2026'`);
 - é 29/02 em ano não bissexto (`'29/02/2025'`);
 - a hora, o minuto ou o segundo passa do limite (`'24h'`, `'22:60'`, `'22:00:60'`);
+- a hora não existiu no fuso, por causa do início do horário de verão (`'04/11/2018 00:30'` em `America/Sao_Paulo`);
 - o `Date` recebido é inválido (`new Date('x')`).
 
-`InvalidTimezoneException`, com mensagem `'Fuso horário inválido'`, é lançada quando o fuso não está no formato `±HH:MM` (ex.: `'-3'`, `'03:00'`, `'America/Sao_Paulo'`) ou está fora do limite (`'+15:00'`, `'-03:60'`).
+`InvalidTimezoneException`, com mensagem `'Fuso horário inválido'`, é lançada quando o fuso não é um nome da base IANA (ex.: `'America/Brasilia'`, `'horario de brasilia'`, `''`) ou é um offset (ex.: `'-03:00'`, `'+00:00'`, `'-3'`). Offsets são rejeitados de propósito: use o nome do fuso, como `'America/Sao_Paulo'` ou `'UTC'`.
 
 As duas herdam de `DateBRError`, então um único `instanceof` captura qualquer erro da biblioteca:
 
@@ -203,6 +264,7 @@ A 1.0.0 muda a API:
 - `parse()` e `toDate()` foram removidos. Use os getters (`day`, `month`, ...) e `value`.
 - `toString()` agora devolve uma ISO válida: `'2026-01-01T22:00:00-03:00'`.
 - Data inválida lança `InvalidDateException` no construtor, em vez de `parse()` devolver `null`.
+- O segundo parâmetro agora se chama `inputTimezone` e aceita somente nomes de fuso IANA, com padrão `'America/Sao_Paulo'`. Offsets como `'-03:00'` lançam `InvalidTimezoneException`: troque `'-03:00'` por `'America/Sao_Paulo'` e `'+00:00'` por `'UTC'`.
 - O pacote agora é `"type": "module"`.
 
 A lista completa está no [CHANGELOG](./CHANGELOG.md).
