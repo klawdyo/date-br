@@ -1,41 +1,65 @@
 {
   "name": "date-br",
-  "version": "0.0.3",
-  "description": "Biblioteca que faz o parse de datas em brasileiro",
-  "main": "dist/index.js",
-  "module": "dist/index.mjs",
-  "types": "dist/index.d.ts",
+  "version": "1.0.0",
+  "description": "Value-object de datas escritas no padrão brasileiro (dd/mm/aaaa, 1 de janeiro de 2026 às 22h etc.)",
+  "author": "Cláudio Medeiros <klawdyo@gmail.com>",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/klawdyo/date-br.git"
+  },
+  "homepage": "https://github.com/klawdyo/date-br#readme",
+  "bugs": {
+    "url": "https://github.com/klawdyo/date-br/issues"
+  },
+  "keywords": [
+    "data",
+    "date",
+    "brasil",
+    "brazil",
+    "pt-br",
+    "parse",
+    "value-object",
+    "dd/mm/aaaa"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.cts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.js"
-    }
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
   },
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
-    "build": "tsup src/index.ts --format cjs,esm --dts --out-dir dist --clean",
+    "build": "tsdown",
     "clean": "rm -rf dist",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
     "test:ci": "vitest run",
-    "prepare": "npm run build",
-    "prepublishOnly": "npm run build"
+    "coverage": "vitest run --coverage",
+    "prepublishOnly": "npm run typecheck && npm run test:ci && npm run build"
   },
-  "repository": {
-    "type": "git",
-    "url": ""
-  },
-  "keywords": [],
-  "author": "",
-  "license": "MIT",
   "devDependencies": {
-    "@types/node": "^25.1.0",
-    "@vitest/coverage-c8": "^0.33.0",
-    "tsup": "^8.5.1",
-    "typescript": "^5.9.3",
-    "vitest": "^4.0.18"
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
+    "tsdown": "^0.23.8",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

@@ -1,18 +1,30 @@
 {
+  // Usado só para checagem de tipos e pelo editor; o build é feito pelo tsdown
   "compilerOptions": {
-    "target": "ES2019",
-    "module": "ESNext",
-    "moduleResolution": "Node",
+    // Versão do JavaScript gerado e das APIs disponíveis
+    "target": "es2022",
+    "lib": ["es2022"],
+    // Resolução de módulos no estilo dos bundlers
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    // Nada é emitido pelo tsc
+    "noEmit": true,
+    // Exige tipos explícitos nas exportações, o que acelera a geração do .d.ts
+    "isolatedDeclarations": true,
     "declaration": true,
-    "declarationDir": "dist/types",
-    "outDir": "dist",
-    "rootDir": "src",
+    // Checagens rígidas
     "strict": true,
-    "esModuleInterop": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    // Cada arquivo precisa ser compilável isoladamente
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    // Ignora a checagem das libs de terceiros
     "skipLibCheck": true,
-    "resolveJsonModule": true,
-    "types": ["vitest/globals", "node"]
+    // Tipos globais do Node usados nos testes
+    "types": ["node"]
   },
-  "include": ["src", "test"],
-  "exclude": ["node_modules", "dist"]
+  // Código e testes
+  "include": ["src", "test"]
 }
